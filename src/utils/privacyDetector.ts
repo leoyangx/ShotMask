@@ -54,10 +54,29 @@ function luhnCheck(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+const VALID_PROVINCE_CODES = new Set([
+  '11','12','13','14','15','21','22','23','31','32','33','34','35','36','37',
+  '41','42','43','44','45','46','50','51','52','53','54','61','62','63','64','65',
+  '71','81','82','91',
+]);
+
+const OCR_DIGIT_CONFUSIONS: Record<string, string[]> = {
+  '0': ['8', '6', '9'],
+  '1': ['7', '4'],
+  '2': ['7', '3'],
+  '3': ['8', '5', '2'],
+  '4': ['1', '9'],
+  '5': ['6', '8', '3'],
+  '6': ['5', '8', '0'],
+  '7': ['1', '2'],
+  '8': ['0', '3', '6', '9'],
+  '9': ['0', '8', '4'],
+};
+
 /**
  * Strict Chinese 18-digit Resident ID Card validation:
- * 1. Format & province prefix
- * 2. Real calendar date check (YYYY-MM-DD)
+ * 1. Format & valid Chinese province prefix
+ * 2. Real calendar date check (1920..currentYear, valid YYYY-MM-DD)
  * 3. Exact ISO 7064:1983.MOD 11-2 checksum digit verification
  */
 export function isValidChineseId(raw: string): boolean {
@@ -65,7 +84,9 @@ export function isValidChineseId(raw: string): boolean {
   if (!/^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dX]$/.test(s)) {
     return false;
   }
+  if (!VALID_PROVINCE_CODES.has(s.slice(0, 2))) return false;
   const year = parseInt(s.slice(6, 10), 10);
+  if (year < 1920 || year > 2029) return false;
   const month = parseInt(s.slice(10, 12), 10);
   const day = parseInt(s.slice(12, 14), 10);
   const dt = new Date(year, month - 1, day);
@@ -80,6 +101,30 @@ export function isValidChineseId(raw: string): boolean {
     sum += parseInt(s[i], 10) * weights[i];
   }
   return checkMap[sum % 11] === s[17];
+}
+
+/**
+ * OCR-resilient ID validator: accepts exact MOD 11-2 match OR a structurally valid
+ * province+birth-date ID where at most 1 OCR-confused digit repairs the exact MOD 11-2 checksum.
+ */
+function isValidOcrChineseId(raw: string): boolean {
+  const s = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (isValidChineseId(s)) return true;
+  if (!/^[1-9]\d{5}(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dA-Z]$/.test(s)) {
+    return false;
+  }
+  // Handle OCR misreading trailing 'X' as another uppercase letter (e.g. K/H/N/Y)
+  if (/[A-Z]/.test(s[17]) && isValidChineseId(s.slice(0, 17) + 'X')) return true;
+  // Try repairing at most 1 single OCR-confused digit in positions 0..17
+  for (let i = 0; i < 18; i++) {
+    const alts = OCR_DIGIT_CONFUSIONS[s[i]];
+    if (!alts) continue;
+    for (const alt of alts) {
+      const candidate = s.slice(0, i) + alt + s.slice(i + 1);
+      if (isValidChineseId(candidate)) return true;
+    }
+  }
+  return false;
 }
 
 function redactSnippet(category: MaskCategory, text: string): string {
@@ -711,10 +756,10 @@ export async function detectSensitiveTextOCR(
         .replace(/(?<=\d)[oO]/g, '0')
         .replace(/(?<=\d)[lI|](?=\d)/g, '1');
 
-      // 1. Strict Chinese 18-digit ID Card (real checksum + calendar date)
-      const idRegex = /(?<!\d)[1-9]\d{5}[\s-]?(?:19|20)\d{2}[\s-]?(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?\d{3}[\dXx](?!\d)/g;
+      // 1. Chinese 18-digit ID Card (real MOD 11-2 checksum + 1-char OCR-confusion repair)
+      const idRegex = /(?<!\d)[1-9]\d{5}[\s-]?(?:19|20)\d{2}[\s-]?(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[\s-]?\d{3}[\s-]?[\dA-Za-z](?![\dA-Za-z])/g;
       for (const m of numFriendly.matchAll(idRegex)) {
-        if (m.index !== undefined && isValidChineseId(m[0])) {
+        if (m.index !== undefined && isValidOcrChineseId(m[0])) {
           pushDetection('idcard', m[0], computeMatchRect(m.index, m.index + m[0].length));
         }
       }
@@ -750,8 +795,8 @@ export async function detectSensitiveTextOCR(
         }
       }
 
-      // 4. Email addresses
-      const emailRegex = /[a-zA-Z0-9._%+-]+\s*@\s*[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+      // 4. Email addresses (tolerate OCR spaces around '@' and '.' in CJK/monospace fonts)
+      const emailRegex = /[a-zA-Z0-9._%+-]+\s*@\s*[a-zA-Z0-9-]+(?:\s*\.\s*[a-zA-Z0-9-]{2,})+/g;
       for (const m of joined.matchAll(emailRegex)) {
         if (m.index !== undefined) {
           const cleaned = m[0].replace(/\s+/g, '');
