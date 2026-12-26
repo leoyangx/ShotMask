@@ -237,7 +237,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   return (
     <div
-      className={`relative flex-1 flex flex-col min-h-[340px] sm:min-h-[460px] bg-slate-100/80 dark:bg-slate-950/70 overflow-hidden transition-colors ${
+      className={`relative flex-1 flex flex-col min-h-[240px] sm:min-h-[360px] lg:min-h-0 bg-slate-100/80 dark:bg-slate-950/70 overflow-hidden transition-colors ${
         isDraggingFile ? 'ring-2 ring-inset ring-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30' : ''
       }`}
       onDragOver={(e) => {
@@ -341,45 +341,45 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       )}
 
       {/* Main Workspace Area */}
-      <div className="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-auto">
+      <div className="flex-1 flex items-center justify-center p-2.5 sm:p-5 overflow-auto">
         {showEmptyState ? (
           <div className="w-full max-w-xl mx-auto text-center">
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="cursor-pointer rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 bg-white/80 dark:bg-slate-900/60 p-8 sm:p-12 transition-all shadow-sm hover:shadow-md group"
+              className="cursor-pointer rounded-2xl sm:rounded-3xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 bg-white/80 dark:bg-slate-900/60 p-5 sm:p-10 transition-all shadow-sm hover:shadow-md group"
             >
-              <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
-                <Upload className="w-8 h-8" />
+              <div className="w-12 h-12 sm:w-16 sm:h-16 mx-auto mb-3 sm:mb-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                <Upload className="w-6 h-6 sm:w-8 sm:h-8" />
               </div>
-              <h2 className="text-lg sm:text-xl font-bold mb-2">
-                拖入截图、点击上传，或直接 <kbd className="px-2 py-0.5 text-sm rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">Ctrl+V</kbd> 粘贴
+              <h2 className="text-base sm:text-xl font-bold mb-1.5 sm:mb-2">
+                拖入截图、点击上传，或 <kbd className="px-1.5 py-0.5 text-xs sm:text-sm rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">Ctrl+V</kbd> 粘贴
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-6">
-                支持 PNG / JPG / WebP 多图队列 · 全程纯本地浏览器处理，绝不上传，断网可用
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-4 sm:mb-6">
+                支持 PNG / JPG / WebP 多图队列 · 纯本地处理，绝不上传，断网可用
               </p>
 
-              <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+              <div className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition">
                 <Plus className="w-4 h-4" />
                 选择本地图片
               </div>
             </div>
 
             {/* 1-Click Sample Loaders */}
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <span className="text-xs text-slate-400 dark:text-slate-500">没有截图？试试本地示例：</span>
+            <div className="mt-3 sm:mt-5 flex flex-wrap items-center justify-center gap-2">
+              <span className="text-xs text-slate-400 dark:text-slate-500">试试本地示例：</span>
               <button
                 onClick={onLoadSampleChat}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 shadow-sm transition"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 shadow-sm transition"
               >
                 <Smartphone className="w-3.5 h-3.5 text-emerald-500" />
-                微信聊天截图（含手机号/身份证）
+                微信聊天截图
               </button>
               <button
                 onClick={onLoadSampleDoc}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 shadow-sm transition"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 shadow-sm transition"
               >
                 <FileCheck2 className="w-3.5 h-3.5 text-indigo-500" />
-                证件/面单示例（含二维码）
+                证件/面单（含二维码）
               </button>
             </div>
           </div>
@@ -388,7 +388,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             <div className="relative inline-block shadow-xl rounded-lg overflow-hidden border border-slate-300/80 dark:border-slate-700 bg-white dark:bg-slate-900 select-none">
               <canvas
                 ref={maskCanvasRef}
-                className="block max-w-full max-h-[58vh] sm:max-h-[68vh] w-auto h-auto"
+                className="block max-w-full max-h-[34vh] sm:max-h-[52vh] lg:max-h-[68vh] w-auto h-auto"
               />
 
               {/* Interactive Touch + Mouse Drawing & Box Toggle Layer */}
@@ -495,7 +495,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             >
               <canvas
                 ref={previewCanvasRef}
-                className="block max-w-full max-h-[58vh] sm:max-h-[70vh] w-auto h-auto"
+                className="block max-w-full max-h-[34vh] sm:max-h-[52vh] lg:max-h-[70vh] w-auto h-auto"
               />
             </div>
             {previewDims.w > 0 && (

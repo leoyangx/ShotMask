@@ -20,6 +20,7 @@ import { CanvasStage } from './components/CanvasStage';
 import { BeautifyPanel } from './components/BeautifyPanel';
 import { MaskPanel } from './components/MaskPanel';
 import { CodePanel } from './components/CodePanel';
+import { StickyExportBar } from './components/PanelChrome';
 import { ExportWarningModal, PrivacyInfoModal } from './components/Modals';
 import { generateSampleChatScreenshot, generateSampleDocScreenshot } from './utils/sampleGenerator';
 import { runFullPrivacyScan } from './utils/privacyDetector';
@@ -696,71 +697,72 @@ export default function App() {
           isExporting={isExporting}
         />
 
-        {/* Right Control Panel (Bottom Drawer Flow on Mobile) */}
-        <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto p-4 sm:p-5 lg:max-h-[calc(100vh-3.5rem)]">
-          {mode === 'beautify' && (
-            <BeautifyPanel
-              config={beautifyConfig}
-              onChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
-              onExport={() => requestExportAction('download')}
-              onExportAll={handleExportAll}
-              imageCount={images.length}
-              onCopy={() => requestExportAction('copy')}
-              canExport={canExport}
-              isExporting={isExporting}
-            />
-          )}
+        {/* Right Control Panel + Sticky Bottom Export Bar (Mobile fixed bottom / Desktop pinned bottom) */}
+        <aside className="w-full lg:w-[360px] xl:w-[390px] shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col lg:h-[calc(100vh-3.5rem)]">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 lg:p-5 pb-28 lg:pb-5">
+            {mode === 'beautify' && (
+              <BeautifyPanel
+                config={beautifyConfig}
+                onChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
+              />
+            )}
 
-          {mode === 'mask' && (
-            <MaskPanel
-              activeImage={activeImage}
-              isScanning={isScanning}
-              scanMessage={scanMessage}
-              manualStyle={manualStyle}
-              manualIntensity={manualIntensity}
-              manualSolidColor={manualSolidColor}
-              onManualStyleChange={setManualStyle}
-              onManualIntensityChange={setManualIntensity}
-              onManualSolidColorChange={setManualSolidColor}
-              onRunAutoScan={handleRunAutoScan}
-              onToggleMask={handleToggleMask}
-              onDeleteMask={handleDeleteMask}
-              onSetAllAutoEnabled={(enabled) =>
-                updateActiveMasks((prev) =>
-                  prev.map((m) => (m.source === 'auto' ? { ...m, enabled } : m))
-                )
-              }
-              onApplyStyleToAllAuto={(style) =>
-                updateActiveMasks((prev) =>
-                  prev.map((m) => (m.source === 'auto' ? { ...m, style } : m))
-                )
-              }
-              onClearAutoMasks={() =>
-                updateActiveMasks((prev) => prev.filter((m) => m.source !== 'auto'))
-              }
-              onClearManualMasks={() =>
-                updateActiveMasks((prev) => prev.filter((m) => m.source !== 'manual'))
-              }
-              onUpdateWatermark={handleUpdateWatermark}
-              onExport={() => requestExportAction('download')}
-              onExportAll={handleExportAll}
-              imageCount={images.length}
-              onCopy={() => requestExportAction('copy')}
-              isExporting={isExporting}
-            />
-          )}
+            {mode === 'mask' && (
+              <MaskPanel
+                activeImage={activeImage}
+                beautifyConfig={beautifyConfig}
+                onBeautifyChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
+                isScanning={isScanning}
+                scanMessage={scanMessage}
+                manualStyle={manualStyle}
+                manualIntensity={manualIntensity}
+                manualSolidColor={manualSolidColor}
+                onManualStyleChange={setManualStyle}
+                onManualIntensityChange={setManualIntensity}
+                onManualSolidColorChange={setManualSolidColor}
+                onRunAutoScan={handleRunAutoScan}
+                onToggleMask={handleToggleMask}
+                onDeleteMask={handleDeleteMask}
+                onSetAllAutoEnabled={(enabled) =>
+                  updateActiveMasks((prev) =>
+                    prev.map((m) => (m.source === 'auto' ? { ...m, enabled } : m))
+                  )
+                }
+                onApplyStyleToAllAuto={(style) =>
+                  updateActiveMasks((prev) =>
+                    prev.map((m) => (m.source === 'auto' ? { ...m, style } : m))
+                  )
+                }
+                onClearAutoMasks={() =>
+                  updateActiveMasks((prev) => prev.filter((m) => m.source !== 'auto'))
+                }
+                onClearManualMasks={() =>
+                  updateActiveMasks((prev) => prev.filter((m) => m.source !== 'manual'))
+                }
+                onUpdateWatermark={handleUpdateWatermark}
+              />
+            )}
 
-          {mode === 'code' && (
-            <CodePanel
-              codeConfig={codeConfig}
-              onCodeChange={(patch) => setCodeConfig((prev) => ({ ...prev, ...patch }))}
-              beautifyConfig={beautifyConfig}
-              onBeautifyChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
-              onExport={() => requestExportAction('download')}
-              onCopy={() => requestExportAction('copy')}
-              isExporting={isExporting}
-            />
-          )}
+            {mode === 'code' && (
+              <CodePanel
+                codeConfig={codeConfig}
+                onCodeChange={(patch) => setCodeConfig((prev) => ({ ...prev, ...patch }))}
+                beautifyConfig={beautifyConfig}
+                onBeautifyChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
+              />
+            )}
+          </div>
+
+          <StickyExportBar
+            onCopy={() => requestExportAction('copy')}
+            onExport={() => requestExportAction('download')}
+            onExportAll={handleExportAll}
+            imageCount={images.length}
+            canExport={canExport}
+            isExporting={isExporting}
+            primaryLabel={mode === 'mask' ? '复核并导出' : '下载当前'}
+            showBatchButton={mode !== 'code'}
+          />
         </aside>
       </main>
 
@@ -782,10 +784,10 @@ export default function App() {
         }
       />
 
-      {/* Toast Notification */}
+      {/* Toast Notification (sits above mobile sticky export bar) */}
       {toast && (
         <div
-          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium border backdrop-blur-md transition-all ${
+          className={`fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium border backdrop-blur-md transition-all max-w-[92vw] text-center ${
             toast.type === 'success'
               ? 'bg-emerald-600/95 text-white border-emerald-500'
               : toast.type === 'error'
