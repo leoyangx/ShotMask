@@ -8,8 +8,8 @@
 > 🎬 **[演示 GIF 占位 — 待补充]**
 
 <!-- 在线体验链接 -->
-> 🌐 **在线体验（GitHub Pages）**：https://leoyangx.github.io/ShotMask/
-> ☁️ **在线体验（Cloudflare Pages）**：`待完成 Cloudflare 授权部署后补充`
+> 🌐 **在线体验（Cloudflare Pages，国内访问更快）**：https://shotmask.pages.dev/
+> 🌐 **在线体验（GitHub Pages 备用）**：https://leoyangx.github.io/ShotMask/
 
 ---
 
