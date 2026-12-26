@@ -3,9 +3,7 @@
 > **拖进来就变好看、点一下就打码，纯本地不上传的截图工具。**
 > 归入「不上传工具箱」系列 · 零后端 · 断网可用 · MIT 开源
 
-<!-- 演示 GIF 预留位置：请替换下方占位注释为实际录屏 GIF -->
-<!-- ![ShotMask 演示动画](./docs/demo.gif) -->
-> 🎬 **[演示 GIF 占位 — 待补充]**
+![不上传截图 ShotMask 功能演示](./docs/demo.gif)
 
 <!-- 在线体验链接 -->
 > 🌐 **在线体验（Cloudflare Pages，国内访问更快）**：https://shotmask.pages.dev/
