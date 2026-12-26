@@ -507,12 +507,14 @@ function preprocessCanvasForOcr(ctx: CanvasRenderingContext2D, w: number, h: num
     }
     if (p02 === -1) p02 = 0;
 
-    // 3 regimes:
+    // 4 regimes:
     // 1. Dark-theme band (p85 < 95): invert for Tesseract
     // 2. Dimmed overlay band (95 <= p85 < 175, e.g. gray modal backdrop): stretch [low..p85] -> [0..255]
-    // 3. Normal bright band (p85 >= 175, e.g. WeChat white/green bubbles): map colored bubbles (>158) to white
+    // 3. Colored chat-bubble band (175 <= p85 < 245, e.g. WeChat #ededed / #95ec69): lift bubble bg (>165) to white
+    // 4. Pure white document band (p85 >= 245): preserve smooth anti-aliased strokes (crucial for thin serif fonts)
     const isDarkBg = p85 < 95;
     const isDimmedBg = p85 >= 95 && p85 < 175;
+    const isColoredBubbleBg = p85 >= 175 && p85 < 245;
     const lowClip = Math.min(p02, 65);
     const span = Math.max(30, p85 - lowClip);
 
@@ -527,8 +529,8 @@ function preprocessCanvasForOcr(ctx: CanvasRenderingContext2D, w: number, h: num
           v = Math.round(((v - lowClip) / span) * 255);
           v = Math.max(0, Math.min(255, v));
           if (v > 210) v = 255;
-        } else {
-          v = v > 158 ? 255 : Math.max(0, Math.min(255, Math.round((v - 24) * 1.45)));
+        } else if (isColoredBubbleBg) {
+          v = v > 165 ? 255 : Math.max(0, Math.min(255, Math.round((v - 24) * 1.45)));
         }
         const p = idx * 4;
         d[p] = v;
