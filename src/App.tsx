@@ -467,9 +467,11 @@ export default function App() {
         });
       }
 
-      // On mobile devices, try native multi-image Share Sheet ("Save N Images" to album) first
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+      // On iOS Safari, use native multi-image Share Sheet ("Save N Images" directly to Apple Photos).
+      // On Android & Desktop, direct sequential <a download> saves images straight to Download/Gallery
+      // without popping Android's app-sharing sheet.
+      const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isIOS && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
         const files = rendered.map((r) => new File([r.blob], r.filename, { type: mime }));
         if (navigator.canShare({ files })) {
           try {
