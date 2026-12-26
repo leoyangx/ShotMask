@@ -448,22 +448,28 @@ function preprocessCanvasForOcr(ctx: CanvasRenderingContext2D, w: number, h: num
       }
     }
 
-    // Find 85th percentile (local light background) and 10th percentile (dark text)
+    // Find 85th percentile (local light background) and 2nd percentile (dark text)
     let acc = 0;
-    let p10 = 0;
+    let p02 = -1;
     let p85 = 255;
     for (let v = 0; v < 256; v++) {
       acc += hist[v];
-      if (acc >= total * 0.1 && p10 === 0) p10 = v;
+      if (p02 === -1 && acc >= total * 0.02) p02 = v;
       if (acc >= total * 0.85) {
         p85 = v;
         break;
       }
     }
+    if (p02 === -1) p02 = 0;
 
-    const span = Math.max(24, p85 - p10);
-    // Detect dark-theme band (dark background with light text) and invert it for Tesseract
+    // 3 regimes:
+    // 1. Dark-theme band (p85 < 95): invert for Tesseract
+    // 2. Dimmed overlay band (95 <= p85 < 175, e.g. gray modal backdrop): stretch [low..p85] -> [0..255]
+    // 3. Normal bright band (p85 >= 175, e.g. WeChat white/green bubbles): map colored bubbles (>158) to white
     const isDarkBg = p85 < 95;
+    const isDimmedBg = p85 >= 95 && p85 < 175;
+    const lowClip = Math.min(p02, 65);
+    const span = Math.max(30, p85 - lowClip);
 
     for (let y = by; y < yEnd; y++) {
       const rowOff = y * w;
@@ -472,11 +478,12 @@ function preprocessCanvasForOcr(ctx: CanvasRenderingContext2D, w: number, h: num
         let v = lum[idx];
         if (isDarkBg) {
           v = 255 - v;
-        } else {
-          // Stretch [p10..p85] -> [0..255]
-          v = Math.round(((v - p10) / span) * 255);
+        } else if (isDimmedBg) {
+          v = Math.round(((v - lowClip) / span) * 255);
           v = Math.max(0, Math.min(255, v));
           if (v > 210) v = 255;
+        } else {
+          v = v > 158 ? 255 : Math.max(0, Math.min(255, Math.round((v - 24) * 1.45)));
         }
         const p = idx * 4;
         d[p] = v;
@@ -936,6 +943,7 @@ export function detectAvatarsAndNicknames(
   source: HTMLImageElement | HTMLCanvasElement,
   ocrMasks: MaskItem[],
   ocrLines: OcrLineBox[],
+  qrMasks: MaskItem[] = [],
   defaultStyle: MaskStyle = 'mosaic'
 ): MaskItem[] {
   const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
@@ -965,8 +973,181 @@ export function detectAvatarsAndNicknames(
 
   const results: MaskItem[] = [];
 
+  // Detect if this is clearly a Profile / QR card page (e.g. Telegram/WeChat profile or QR modal)
+  // rather than a chat message list: large centered QR code (w > 30%) or identity line in top header band (y < 18%).
+  const hasLargeQrModal = qrMasks.some((q) => q.rect.w > 0.3);
+  const hasTopProfileIdentity = ocrMasks.some(
+    (m) =>
+      (m.category === 'phone' || m.category === 'username' || m.category === 'email') &&
+      m.rect.y < 0.18 &&
+      m.rect.x >= 0.2
+  );
+  const preferProfileMode = hasLargeQrModal || hasTopProfileIdentity;
+
+  // --- Mode B: Chat-Bubble Row Avatars (ONLY when not a profile/QR card page) ---
+  const samples: number[][] = [];
+  for (let y = Math.round(h * 0.16); y < Math.round(h * 0.85); y += 6) {
+    samples.push(getRgb(3, y));
+    samples.push(getRgb(w - 4, y));
+  }
+  const medR = median(samples.map((s) => s[0]));
+  const medG = median(samples.map((s) => s[1]));
+  const medB = median(samples.map((s) => s[2]));
+  const chatBg = [medR, medG, medB];
+
+  let bgMatchCount = 0;
+  for (const s of samples) {
+    if (colorDist(s, chatBg) < 22) bgMatchCount++;
+  }
+
+  const chatAvatars: MaskItem[] = [];
+  if (!preferProfileMode && bgMatchCount / samples.length >= 0.72) {
+    const scanAvatarColumn = (xStartPct: number, xEndPct: number, side: 'left' | 'right') => {
+      const x0 = Math.round(w * xStartPct);
+      const x1 = Math.round(w * xEndPct);
+      const colW = x1 - x0;
+
+      const activeRow: boolean[] = new Array(h).fill(false);
+      const yStart = Math.round(h * 0.11);
+      const yEnd = Math.round(h * 0.9);
+
+      for (let y = yStart; y < yEnd; y++) {
+        let diffPx = 0;
+        for (let x = x0; x < x1; x++) {
+          if (colorDist(getRgb(x, y), chatBg) > 26) diffPx++;
+        }
+        if (diffPx / colW > 0.45) {
+          activeRow[y] = true;
+        }
+      }
+
+      let runStart = -1;
+      for (let y = yStart; y <= yEnd; y++) {
+        if (activeRow[y] && runStart === -1) {
+          runStart = y;
+        } else if ((!activeRow[y] || y === yEnd) && runStart !== -1) {
+          const runH = y - runStart;
+          if (runH >= colW * 0.6 && runH <= colW * 1.45) {
+            let minX = x1;
+            let maxX = x0;
+            for (let ry = runStart; ry < y; ry++) {
+              for (let rx = x0; rx < x1; rx++) {
+                if (colorDist(getRgb(rx, ry), chatBg) > 26) {
+                  if (rx < minX) minX = rx;
+                  if (rx > maxX) maxX = rx;
+                }
+              }
+            }
+            const bw = maxX - minX + 1;
+            if (
+              bw >= colW * 0.58 &&
+              Math.abs(bw - runH) <= Math.max(bw, runH) * 0.3 &&
+              hasRichAvatarContent(img, w, h, minX, runStart, bw, runH, chatBg) &&
+              hasAdjacentChatBubble(img, w, h, side, minX, runStart, bw, runH, chatBg, ocrLines)
+            ) {
+              const candRect = clampRect({
+                x: (minX - 2) / w,
+                y: (runStart - 2) / h,
+                w: (bw + 4) / w,
+                h: (runH + 4) / h,
+              });
+              chatAvatars.push({
+                id: `auto-avatar-${side}-${chatAvatars.length}-${Date.now()}`,
+                source: 'auto',
+                category: 'avatar',
+                label: MASK_CATEGORY_META.avatar.label,
+                snippet: side === 'left' ? '左侧头像' : '右侧头像',
+                rect: candRect,
+                enabled: true,
+                style: defaultStyle,
+                intensity: 60,
+                solidColor: '#0f172a',
+              });
+            }
+          }
+          runStart = -1;
+        }
+      }
+    };
+
+    scanAvatarColumn(0.02, 0.145, 'left');
+    scanAvatarColumn(0.855, 0.98, 'right');
+  }
+
+  // If real chat-bubble avatars were found, emit them + tight top-bar chat nickname and return
+  if (chatAvatars.length >= 1) {
+    results.push(...chatAvatars);
+
+    const headerOcrLine = ocrLines.find((line) => {
+      const txt = line.text.trim();
+      if (txt.length < 2 || GENERIC_HEADER_LABELS.test(txt)) return false;
+      const cx = line.rect.x + line.rect.w / 2;
+      const cy = line.rect.y + line.rect.h / 2;
+      return cy >= 0.025 && cy <= 0.105 && cx >= 0.3 && cx <= 0.7 && line.rect.w < 0.55;
+    });
+
+    if (headerOcrLine) {
+      results.unshift({
+        id: `auto-nickname-header-${Date.now()}`,
+        source: 'auto',
+        category: 'nickname',
+        label: MASK_CATEGORY_META.nickname.label,
+        snippet: '顶部聊天昵称',
+        rect: clampRect({
+          x: headerOcrLine.rect.x - 0.006,
+          y: headerOcrLine.rect.y - 0.004,
+          w: headerOcrLine.rect.w + 0.012,
+          h: headerOcrLine.rect.h + 0.008,
+        }),
+        enabled: true,
+        style: defaultStyle,
+        intensity: 60,
+        solidColor: '#0f172a',
+      });
+    } else {
+      const hx0 = Math.round(w * 0.25);
+      const hx1 = Math.round(w * 0.75);
+      const hy0 = Math.round(h * 0.025);
+      const hy1 = Math.round(h * 0.105);
+      const hBg = getRgb(Math.round(w * 0.18), hy0 + 4);
+      let minX = hx1, maxX = hx0, minY = hy1, maxY = hy0, fgCount = 0;
+      for (let y = hy0; y < hy1; y++) {
+        for (let x = hx0; x < hx1; x++) {
+          if (colorDist(getRgb(x, y), hBg) > 35) {
+            fgCount++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (fgCount > 25 && maxX > minX + 12 && maxY > minY + 5 && (maxX - minX) / w < 0.5) {
+        results.unshift({
+          id: `auto-nickname-header-${Date.now()}`,
+          source: 'auto',
+          category: 'nickname',
+          label: MASK_CATEGORY_META.nickname.label,
+          snippet: '顶部聊天昵称',
+          rect: clampRect({
+            x: (minX - 4) / w,
+            y: (minY - 3) / h,
+            w: (maxX - minX + 8) / w,
+            h: (maxY - minY + 6) / h,
+          }),
+          enabled: true,
+          style: defaultStyle,
+          intensity: 60,
+          solidColor: '#0f172a',
+        });
+      }
+    }
+
+    return results;
+  }
+
   // --- Mode A: Profile / Settings Header Avatar + Tight OCR Nickname ---
-  // Triggered when a phone / @username / email sits in the upper 40% of the screen (x >= 0.20)
+  // Only runs when no chat-bubble list was detected (e.g. Telegram/WeChat profile or settings page)
   const upperIdentity = ocrMasks.filter(
     (m) =>
       (m.category === 'phone' || m.category === 'username' || m.category === 'email') &&
@@ -979,14 +1160,12 @@ export function detectAvatarsAndNicknames(
     const maxIdY = Math.max(...upperIdentity.map((m) => m.rect.y + m.rect.h));
     const minIdX = Math.min(...upperIdentity.map((m) => m.rect.x));
 
-    // Search for a real avatar in the left region beside the profile info block
     const searchX0 = Math.round(w * 0.02);
     const searchX1 = Math.round(w * Math.min(0.28, minIdX - 0.01));
     const searchY0 = Math.max(Math.round(h * 0.03), Math.round(h * (minIdY - 0.055)));
     const searchY1 = Math.min(Math.round(h * 0.45), Math.round(h * (maxIdY + 0.014)));
 
     if (searchX1 - searchX0 >= 24 && searchY1 - searchY0 >= 24) {
-      // Estimate local background color from top-left margin of this profile band
       const bgSamples: number[][] = [];
       for (let y = searchY0; y < searchY1; y += 3) {
         bgSamples.push(getRgb(2, y));
@@ -1042,7 +1221,6 @@ export function detectAvatarsAndNicknames(
           solidColor: '#0f172a',
         });
 
-        // Find tight OCR nickname line directly above the phone/@username and to the right of the avatar
         const avatarRightNorm = (maxX + 4) / w;
         const avatarTopNorm = Math.max(0, (minY - 6) / h);
         const nicknameCandidates = ocrLines
@@ -1081,7 +1259,6 @@ export function detectAvatarsAndNicknames(
             solidColor: '#0f172a',
           });
         } else {
-          // Fallback: tighten directly around ink pixels in the profile-name slot above phone/@username
           const nx0 = Math.round(w * Math.max(avatarRightNorm, minIdX - 0.015));
           const nx1 = Math.round(w * Math.min(0.75, minIdX + 0.42));
           const ny0 = Math.round(h * Math.max(0.03, avatarTopNorm));
@@ -1124,175 +1301,6 @@ export function detectAvatarsAndNicknames(
     }
   }
 
-  // If Mode A already detected a profile page avatar, skip Mode B (chat-bubble list scan)
-  if (results.some((r) => r.category === 'avatar')) {
-    return results;
-  }
-
-  // --- Mode B: Chat-Bubble Row Avatars (ONLY when chat bubbles are confirmed) ---
-  const samples: number[][] = [];
-  for (let y = Math.round(h * 0.16); y < Math.round(h * 0.85); y += 6) {
-    samples.push(getRgb(3, y));
-    samples.push(getRgb(w - 4, y));
-  }
-  const medR = median(samples.map((s) => s[0]));
-  const medG = median(samples.map((s) => s[1]));
-  const medB = median(samples.map((s) => s[2]));
-  const chatBg = [medR, medG, medB];
-
-  let bgMatchCount = 0;
-  for (const s of samples) {
-    if (colorDist(s, chatBg) < 22) bgMatchCount++;
-  }
-
-  const chatAvatars: MaskItem[] = [];
-  if (bgMatchCount / samples.length >= 0.72) {
-    const scanAvatarColumn = (xStartPct: number, xEndPct: number, side: 'left' | 'right') => {
-      const x0 = Math.round(w * xStartPct);
-      const x1 = Math.round(w * xEndPct);
-      const colW = x1 - x0;
-
-      const activeRow: boolean[] = new Array(h).fill(false);
-      const yStart = Math.round(h * 0.11);
-      const yEnd = Math.round(h * 0.9);
-
-      for (let y = yStart; y < yEnd; y++) {
-        let diffPx = 0;
-        for (let x = x0; x < x1; x++) {
-          if (colorDist(getRgb(x, y), chatBg) > 26) diffPx++;
-        }
-        if (diffPx / colW > 0.45) {
-          activeRow[y] = true;
-        }
-      }
-
-      let runStart = -1;
-      for (let y = yStart; y <= yEnd; y++) {
-        if (activeRow[y] && runStart === -1) {
-          runStart = y;
-        } else if ((!activeRow[y] || y === yEnd) && runStart !== -1) {
-          const runH = y - runStart;
-          if (runH >= colW * 0.6 && runH <= colW * 1.45) {
-            let minX = x1;
-            let maxX = x0;
-            for (let ry = runStart; ry < y; ry++) {
-              for (let rx = x0; rx < x1; rx++) {
-                if (colorDist(getRgb(rx, ry), chatBg) > 26) {
-                  if (rx < minX) minX = rx;
-                  if (rx > maxX) maxX = rx;
-                }
-              }
-            }
-            const bw = maxX - minX + 1;
-            if (
-              bw >= colW * 0.58 &&
-              Math.abs(bw - runH) <= Math.max(bw, runH) * 0.3 &&
-              hasRichAvatarContent(img, w, h, minX, runStart, bw, runH, chatBg) &&
-              hasAdjacentChatBubble(img, w, h, side, minX, runStart, bw, runH, chatBg, ocrLines)
-            ) {
-              const candRect = clampRect({
-                x: (minX - 2) / w,
-                y: (runStart - 2) / h,
-                w: (bw + 4) / w,
-                h: (runH + 4) / h,
-              });
-              if (!results.some((r) => rectIoU(r.rect, candRect) > 0.3)) {
-                chatAvatars.push({
-                  id: `auto-avatar-${side}-${chatAvatars.length}-${Date.now()}`,
-                  source: 'auto',
-                  category: 'avatar',
-                  label: MASK_CATEGORY_META.avatar.label,
-                  snippet: side === 'left' ? '左侧头像' : '右侧头像',
-                  rect: candRect,
-                  enabled: true,
-                  style: defaultStyle,
-                  intensity: 60,
-                  solidColor: '#0f172a',
-                });
-              }
-            }
-          }
-          runStart = -1;
-        }
-      }
-    };
-
-    scanAvatarColumn(0.02, 0.145, 'left');
-    scanAvatarColumn(0.855, 0.98, 'right');
-  }
-
-  // Only emit chat avatars + chat top-bar nickname if real chat bubble rows were confirmed
-  if (chatAvatars.length >= 1) {
-    results.push(...chatAvatars);
-
-    // Tighten top header nickname to actual OCR line if available, else tight foreground ink bounds
-    const headerOcrLine = ocrLines.find((line) => {
-      const txt = line.text.trim();
-      if (txt.length < 2 || GENERIC_HEADER_LABELS.test(txt)) return false;
-      const cx = line.rect.x + line.rect.w / 2;
-      const cy = line.rect.y + line.rect.h / 2;
-      return cy >= 0.025 && cy <= 0.105 && cx >= 0.3 && cx <= 0.7 && line.rect.w < 0.55;
-    });
-
-    if (headerOcrLine) {
-      results.unshift({
-        id: `auto-nickname-header-${Date.now()}`,
-        source: 'auto',
-        category: 'nickname',
-        label: MASK_CATEGORY_META.nickname.label,
-        snippet: '顶部聊天昵称',
-        rect: clampRect({
-          x: headerOcrLine.rect.x - 0.006,
-          y: headerOcrLine.rect.y - 0.004,
-          w: headerOcrLine.rect.w + 0.012,
-          h: headerOcrLine.rect.h + 0.008,
-        }),
-        enabled: true,
-        style: defaultStyle,
-        intensity: 60,
-        solidColor: '#0f172a',
-      });
-    } else {
-      // Fallback for pure-Chinese centered header titles: tight ink bounding box in centered strip
-      const hx0 = Math.round(w * 0.25);
-      const hx1 = Math.round(w * 0.75);
-      const hy0 = Math.round(h * 0.025);
-      const hy1 = Math.round(h * 0.105);
-      const hBg = getRgb(Math.round(w * 0.18), hy0 + 4);
-      let minX = hx1, maxX = hx0, minY = hy1, maxY = hy0, fgCount = 0;
-      for (let y = hy0; y < hy1; y++) {
-        for (let x = hx0; x < hx1; x++) {
-          if (colorDist(getRgb(x, y), hBg) > 35) {
-            fgCount++;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-      if (fgCount > 25 && maxX > minX + 12 && maxY > minY + 5 && (maxX - minX) / w < 0.5) {
-        results.unshift({
-          id: `auto-nickname-header-${Date.now()}`,
-          source: 'auto',
-          category: 'nickname',
-          label: MASK_CATEGORY_META.nickname.label,
-          snippet: '顶部聊天昵称',
-          rect: clampRect({
-            x: (minX - 4) / w,
-            y: (minY - 3) / h,
-            w: (maxX - minX + 8) / w,
-            h: (maxY - minY + 6) / h,
-          }),
-          enabled: true,
-          style: defaultStyle,
-          intensity: 60,
-          solidColor: '#0f172a',
-        });
-      }
-    }
-  }
-
   return results;
 }
 
@@ -1322,7 +1330,7 @@ export async function runFullPrivacyScan(
   const { masks: ocrMasks, ocrLines } = await detectSensitiveTextOCR(source, defaultStyle, onProgress);
 
   onProgress?.('正在精准定位头像与昵称…');
-  const avatarAndNickMasks = detectAvatarsAndNicknames(source, ocrMasks, ocrLines, defaultStyle);
+  const avatarAndNickMasks = detectAvatarsAndNicknames(source, ocrMasks, ocrLines, qrMasks, defaultStyle);
 
   const combined: MaskItem[] = [...ocrMasks, ...qrMasks, ...avatarAndNickMasks];
   const deduped: MaskItem[] = [];
