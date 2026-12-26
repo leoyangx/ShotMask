@@ -12,6 +12,7 @@ import {
   Sparkles,
   Eye,
   EyeOff,
+  FolderDown,
 } from 'lucide-react';
 import type {
   AppMode,
@@ -54,6 +55,8 @@ interface CanvasStageProps {
   isScanning: boolean;
   scanMessage: string;
   onSwitchToBeautify: () => void;
+  onExportAll: () => void;
+  isExporting: boolean;
 }
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
@@ -80,6 +83,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   isScanning,
   scanMessage,
   onSwitchToBeautify,
+  onExportAll,
+  isExporting,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -542,6 +547,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           >
             <Plus className="w-4 h-4" />
           </button>
+          {images.length > 1 && (
+            <button
+              onClick={onExportAll}
+              disabled={isExporting}
+              className="ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 disabled:opacity-45 transition"
+              title="将队列中全部图片打包为一个 ZIP 下载"
+            >
+              <FolderDown className="w-3.5 h-3.5" />
+              {isExporting ? '打包中…' : `全部导出 (${images.length}张)`}
+            </button>
+          )}
         </div>
       )}
     </div>

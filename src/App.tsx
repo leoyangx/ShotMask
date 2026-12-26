@@ -31,6 +31,7 @@ import {
   triggerBlobDownload,
 } from './utils/canvasComposer';
 import { renderCodeCardCanvas } from './utils/codeRenderer';
+import { buildZipBlob } from './utils/zipBuilder';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -421,6 +422,62 @@ export default function App() {
     [mode, activeImage, activeImageEl, beautifyConfig, codeConfig, showToast]
   );
 
+  // Batch export ALL images in the queue as a single local .zip (EXIF stripped)
+  const handleExportAll = useCallback(async () => {
+    if (images.length === 0 || isExporting) return;
+    if (images.length === 1) {
+      await executeExportAction('download');
+      return;
+    }
+
+    setIsExporting(true);
+    const t0 = performance.now();
+    try {
+      const ext = beautifyConfig.exportFormat;
+      const entries: { name: string; data: Uint8Array }[] = [];
+
+      for (let i = 0; i < images.length; i++) {
+        const imgItem = images[i];
+        const el = await loadImageElement(imgItem.dataUrl);
+        const maskedCanvas = renderMaskedImage(
+          el,
+          imgItem.masks,
+          imgItem.watermark,
+          imgItem.width,
+          imgItem.height
+        );
+        const { canvas: finalCanvas } = composeFinalCanvas(maskedCanvas, beautifyConfig, {
+          isExport: true,
+        });
+        const blob = await exportCanvasToBlob(
+          finalCanvas,
+          beautifyConfig.exportFormat,
+          beautifyConfig.exportQuality
+        );
+        const buf = new Uint8Array(await blob.arrayBuffer());
+        const baseName = (imgItem.name.replace(/\.[^.]+$/, '') || `image-${i + 1}`).replace(
+          /[\\/:*?"<>|]/g,
+          '_'
+        );
+        const prefix = String(i + 1).padStart(2, '0');
+        entries.push({
+          name: `${prefix}-${baseName}-shotmask.${ext}`,
+          data: buf,
+        });
+      }
+
+      const zipBlob = buildZipBlob(entries);
+      triggerBlobDownload(zipBlob, `shotmask-batch-${entries.length}张.zip`);
+      const elapsed = Math.round(performance.now() - t0);
+      showToast(`已打包导出全部 ${entries.length} 张 (${elapsed}ms · EXIF已清除)`, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : '批量导出失败，请重试', 'error');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [images, isExporting, beautifyConfig, executeExportAction, showToast]);
+
   // Entry point for Export / Copy with Pre-Export Secondary Privacy Scan
   const requestExportAction = useCallback(
     async (action: 'download' | 'copy') => {
@@ -604,6 +661,8 @@ export default function App() {
           isScanning={isScanning}
           scanMessage={scanMessage}
           onSwitchToBeautify={() => setMode('beautify')}
+          onExportAll={handleExportAll}
+          isExporting={isExporting}
         />
 
         {/* Right Control Panel (Bottom Drawer Flow on Mobile) */}
@@ -613,6 +672,8 @@ export default function App() {
               config={beautifyConfig}
               onChange={(patch) => setBeautifyConfig((prev) => ({ ...prev, ...patch }))}
               onExport={() => requestExportAction('download')}
+              onExportAll={handleExportAll}
+              imageCount={images.length}
               onCopy={() => requestExportAction('copy')}
               canExport={canExport}
               isExporting={isExporting}
@@ -651,6 +712,8 @@ export default function App() {
               }
               onUpdateWatermark={handleUpdateWatermark}
               onExport={() => requestExportAction('download')}
+              onExportAll={handleExportAll}
+              imageCount={images.length}
               onCopy={() => requestExportAction('copy')}
               isExporting={isExporting}
             />

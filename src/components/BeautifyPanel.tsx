@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Copy, ShieldCheck } from 'lucide-react';
+import { Download, Copy, ShieldCheck, FolderDown } from 'lucide-react';
 import type {
   AspectRatioId,
   BackgroundType,
@@ -19,6 +19,8 @@ interface BeautifyPanelProps {
   config: BeautifyConfig;
   onChange: (patch: Partial<BeautifyConfig>) => void;
   onExport: () => void;
+  onExportAll?: () => void;
+  imageCount?: number;
   onCopy: () => void;
   canExport: boolean;
   isExporting: boolean;
@@ -29,6 +31,8 @@ export const BeautifyPanel: React.FC<BeautifyPanelProps> = ({
   config,
   onChange,
   onExport,
+  onExportAll,
+  imageCount = 0,
   onCopy,
   canExport,
   isExporting,
@@ -464,9 +468,20 @@ export const BeautifyPanel: React.FC<BeautifyPanelProps> = ({
             className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-40 transition"
           >
             <Download className="w-4 h-4" />
-            {isExporting ? '导出中…' : '下载导出'}
+            {isExporting ? '导出中…' : '下载当前'}
           </button>
         </div>
+
+        {!hideFrameAndTitle && onExportAll && imageCount > 1 && (
+          <button
+            onClick={onExportAll}
+            disabled={isExporting}
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-950 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 disabled:opacity-40 transition"
+          >
+            <FolderDown className="w-4 h-4" />
+            {isExporting ? '正在打包全部…' : `打包下载全部 (${imageCount}张 .zip)`}
+          </button>
+        )}
 
         <div className="flex items-center justify-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="w-3.5 h-3.5" />

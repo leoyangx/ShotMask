@@ -10,6 +10,7 @@ import {
   Copy,
   ShieldCheck,
   Stamp,
+  FolderDown,
 } from 'lucide-react';
 import type { ImageItem, MaskStyle, WatermarkConfig } from '../types';
 import { MASK_CATEGORY_META } from '../constants/presets';
@@ -34,6 +35,8 @@ interface MaskPanelProps {
   onClearManualMasks: () => void;
   onUpdateWatermark: (patch: Partial<WatermarkConfig>) => void;
   onExport: () => void;
+  onExportAll: () => void;
+  imageCount: number;
   onCopy: () => void;
   isExporting: boolean;
 }
@@ -57,6 +60,8 @@ export const MaskPanel: React.FC<MaskPanelProps> = ({
   onClearManualMasks,
   onUpdateWatermark,
   onExport,
+  onExportAll,
+  imageCount,
   onCopy,
   isExporting,
 }) => {
@@ -376,6 +381,17 @@ export const MaskPanel: React.FC<MaskPanelProps> = ({
             {isExporting ? '导出中…' : '复核并导出'}
           </button>
         </div>
+
+        {imageCount > 1 && (
+          <button
+            onClick={onExportAll}
+            disabled={isExporting}
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-950 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 disabled:opacity-40 transition"
+          >
+            <FolderDown className="w-4 h-4" />
+            {isExporting ? '正在打包全部…' : `打包下载全部 (${imageCount}张 .zip)`}
+          </button>
+        )}
         <div className="flex items-center justify-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>导出前自动二次扫描漏检 · 自动清除 EXIF</span>
