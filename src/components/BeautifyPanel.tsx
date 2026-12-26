@@ -479,7 +479,7 @@ export const BeautifyPanel: React.FC<BeautifyPanelProps> = ({
             className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-950 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 disabled:opacity-40 transition"
           >
             <FolderDown className="w-4 h-4" />
-            {isExporting ? '正在打包全部…' : `打包下载全部 (${imageCount}张 .zip)`}
+            {isExporting ? '正在保存全部…' : `全部下载图片 (${imageCount}张)`}
           </button>
         )}
 

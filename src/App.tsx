@@ -31,7 +31,6 @@ import {
   triggerBlobDownload,
 } from './utils/canvasComposer';
 import { renderCodeCardCanvas } from './utils/codeRenderer';
-import { buildZipBlob } from './utils/zipBuilder';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -422,7 +421,9 @@ export default function App() {
     [mode, activeImage, activeImageEl, beautifyConfig, codeConfig, showToast]
   );
 
-  // Batch export ALL images in the queue as a single local .zip (EXIF stripped)
+  // Batch export ALL images in the queue directly as individual image files (no ZIP)
+  // On mobile supporting Web Share Files API, invokes native "Save N Images" share sheet;
+  // otherwise downloads each image sequentially with a short stagger.
   const handleExportAll = useCallback(async () => {
     if (images.length === 0 || isExporting) return;
     if (images.length === 1) {
@@ -434,7 +435,8 @@ export default function App() {
     const t0 = performance.now();
     try {
       const ext = beautifyConfig.exportFormat;
-      const entries: { name: string; data: Uint8Array }[] = [];
+      const mime = ext === 'jpg' ? 'image/jpeg' : 'image/png';
+      const rendered: { filename: string; blob: Blob }[] = [];
 
       for (let i = 0; i < images.length; i++) {
         const imgItem = images[i];
@@ -454,25 +456,52 @@ export default function App() {
           beautifyConfig.exportFormat,
           beautifyConfig.exportQuality
         );
-        const buf = new Uint8Array(await blob.arrayBuffer());
         const baseName = (imgItem.name.replace(/\.[^.]+$/, '') || `image-${i + 1}`).replace(
           /[\\/:*?"<>|]/g,
           '_'
         );
         const prefix = String(i + 1).padStart(2, '0');
-        entries.push({
-          name: `${prefix}-${baseName}-shotmask.${ext}`,
-          data: buf,
+        rendered.push({
+          filename: `${prefix}-${baseName}-shotmask.${ext}`,
+          blob,
         });
       }
 
-      const zipBlob = buildZipBlob(entries);
-      triggerBlobDownload(zipBlob, `shotmask-batch-${entries.length}张.zip`);
+      // On mobile devices, try native multi-image Share Sheet ("Save N Images" to album) first
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+        const files = rendered.map((r) => new File([r.blob], r.filename, { type: mime }));
+        if (navigator.canShare({ files })) {
+          try {
+            await navigator.share({
+              files,
+              title: `不上传截图 · ${files.length} 张图片`,
+            });
+            const elapsed = Math.round(performance.now() - t0);
+            showToast(`已调起系统保存全部 ${files.length} 张图片 (${elapsed}ms · EXIF已清除)`, 'success');
+            return;
+          } catch (shareErr) {
+            if (shareErr instanceof DOMException && shareErr.name === 'AbortError') {
+              return;
+            }
+            // Fall back to staggered direct downloads if share failed
+          }
+        }
+      }
+
+      // Direct sequential image downloads (staggered to avoid browser multi-download throttling)
+      for (let i = 0; i < rendered.length; i++) {
+        triggerBlobDownload(rendered[i].blob, rendered[i].filename);
+        if (i < rendered.length - 1) {
+          await new Promise((r) => setTimeout(r, 260));
+        }
+      }
+
       const elapsed = Math.round(performance.now() - t0);
-      showToast(`已打包导出全部 ${entries.length} 张 (${elapsed}ms · EXIF已清除)`, 'success');
+      showToast(`已逐张下载全部 ${rendered.length} 张图片 (${elapsed}ms · EXIF已清除)`, 'success');
     } catch (err) {
       console.error(err);
-      showToast(err instanceof Error ? err.message : '批量导出失败，请重试', 'error');
+      showToast(err instanceof Error ? err.message : '批量下载失败，请重试', 'error');
     } finally {
       setIsExporting(false);
     }

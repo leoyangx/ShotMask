@@ -552,10 +552,10 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               onClick={onExportAll}
               disabled={isExporting}
               className="ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 disabled:opacity-45 transition"
-              title="将队列中全部图片打包为一个 ZIP 下载"
+              title="直接下载队列中的全部图片（不打包压缩包）"
             >
               <FolderDown className="w-3.5 h-3.5" />
-              {isExporting ? '打包中…' : `全部导出 (${images.length}张)`}
+              {isExporting ? '下载中…' : `全部下载 (${images.length}张)`}
             </button>
           )}
         </div>

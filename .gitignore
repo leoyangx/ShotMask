@@ -5,4 +5,6 @@ public/tesseract/
 *.local
 截图工具-最终版蓝图与开发指令.md
 *.log
+*.traineddata
+
 
