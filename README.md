@@ -7,8 +7,9 @@
 <!-- ![ShotMask 演示动画](./docs/demo.gif) -->
 > 🎬 **[演示 GIF 占位 — 待补充]**
 
-<!-- 在线体验链接（部署后替换） -->
-> 🌐 **在线体验**：`待部署后填入链接（支持 GitHub Pages / Cloudflare Pages / Vercel）`
+<!-- 在线体验链接 -->
+> 🌐 **在线体验（GitHub Pages）**：https://leoyangx.github.io/ShotMask/
+> ☁️ **在线体验（Cloudflare Pages）**：`待完成 Cloudflare 授权部署后补充`
 
 ---
 
