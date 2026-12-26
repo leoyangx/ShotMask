@@ -1,0 +1,33 @@
+{
+  "name": "shotmask",
+  "version": "1.0.0",
+  "private": false,
+  "description": "不上传截图 (ShotMask) — 拖进来就变好看、点一下就打码，纯本地不上传的截图美化、隐私打码与代码截图工具",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "prepare:ocr": "node scripts/copy-ocr-assets.mjs",
+    "dev": "npm run prepare:ocr && vite",
+    "build": "npm run prepare:ocr && tsc && vite build && node scripts/inject-sw-manifest.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "highlight.js": "^11.11.1",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tesseract.js": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

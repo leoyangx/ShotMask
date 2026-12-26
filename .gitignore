@@ -1,0 +1,8 @@
+node_modules/
+dist/
+public/tesseract/
+.DS_Store
+*.local
+截图工具-最终版蓝图与开发指令.md
+*.log
+
